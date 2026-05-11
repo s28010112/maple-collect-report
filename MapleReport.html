@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>楓寶礦石幫</title>
+<link rel="icon" href="https://www.vhv.rs/dpng/d/576-5760462_thumb-image-maplestory-logo-hd-png-download.png" type="image/png">
+
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyBTZ7QohAUwZLIs3BTm5Jyb-99OM_vLzvc",
+    authDomain: "mrlm-d3410.firebaseapp.com",
+    databaseURL: "https://mrlm-d3410-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "mrlm-d3410",
+    storageBucket: "mrlm-d3410.firebasestorage.app",
+    messagingSenderId: "321343143000",
+    appId: "1:321343143000:web:d719a7cb6566b7ded01e2d",
+    measurementId: "G-87W3KFTEFT"
+  };
+
+  const app = firebase.initializeApp(firebaseConfig);
+  const db  = firebase.database();
+
+  window._fbReady = true;
+  window._db = db;
+  window._ref = (db, path) => db.ref(path);
+  window._push = (ref, data) => ref.push(data);
+  window._onValue = (ref, callback, err) => ref.on('value', callback, err);
+  window._update = (ref, data) => ref.update(data);
+  window._removeRef = (ref) => ref.remove();
+
+  let isFirstLoad = { mine: true, gather: true };
+
+  window.initFirebase = function() {
+    ['mine','gather'].forEach(type => {
+      window._onValue(window._ref(db, 'reports/' + type), (snapshot) => {
+        const newData = snapshot.val() || {};
+        
+        // 檢查是否有新通報 (非第一次載入且資料筆數增加)
+        if (!isFirstLoad[type]) {
+            const oldKeys = Object.keys(state[type]);
+            const newKeys = Object.keys(newData);
+            if (newKeys.length > oldKeys.length) {
+                const latestKey = newKeys.find(k => !oldKeys.includes(k));
+                sendNotification(type, newData[latestKey]);
+            }
+        }
+        
+        state[type] = newData;
+        isFirstLoad[type] = false;
+        render(type);
+        setSyncStatus(true);
+      }, () => {
+        setSyncStatus(false);
+      });
+    });
+    hideLoading();
+  };
+
+  // 瀏覽器通知授權
+  function requestNotifyPermission() {
+      if (Notification.permission !== "granted") {
+          Notification.requestPermission();
+      }
+  }
+
+  function sendNotification(type, data) {
+      if (Notification.permission === "granted") {
+          const label = type === 'mine' ? '挖礦' : '採集';
+          const res = LABELS[data.resource].text;
+          new Notification(`📍 新通報！[${label}]`, {
+              body: `頻道: CH ${data.ch} | 目標: ${res}`,
+              icon: 'https://cdn-icons-png.flaticon.com/512/3062/3062254.png'
+          });
+          // 播放提示音
+          const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+          audio.play().catch(e => console.log("等待使用者互動以播放聲音"));
+      }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    if (typeof window.initFirebase === 'function') window.initFirebase();
+    requestNotifyPermission();
+  });
+</script>
+
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --ms-dark:    #0a0d12;
+  --ms-panel:   rgba(15,12,28,0.92);
+  --ms-border:  rgba(140,120,220,0.35);
+  --ms-gold:    #ffeb85;
+  --ms-purple:  #d1c7ff;
+  --ms-green:   #a3f0b0;
+  --ms-radius:  12px;
+  font-size: 19px; 
+}
+
+body { min-height: 100vh; font-family: 'Segoe UI', sans-serif; background: var(--ms-dark); color: #f5f0e0; overflow: hidden; }
+#bg { position: fixed; inset: 0; z-index: 0; background: radial-gradient(ellipse at 20% 60%, #1c0b36 0%, #0a0d12 55%, #081e12 100%); }
+
+/* ── 左右排版主容器 ── */
+#app { 
+  position: relative; z-index: 2; 
+  display: flex; height: 100vh; 
+  max-width: 1400px; margin: 0 auto; padding: 15px; gap: 20px;
+}
+
+/* 左側：控制與高亮 */
+.side-left { flex: 1; display: flex; flex-direction: column; gap: 15px; min-width: 450px; }
+/* 右側：歷史列表 */
+.side-right { flex: 1; display: flex; flex-direction: column; background: var(--ms-panel); border: 1px solid var(--ms-border); border-radius: var(--ms-radius); padding: 15px; height: calc(100vh - 30px); }
+
+.scroll-area { flex: 1; overflow-y: auto; padding-right: 8px; }
+.scroll-area::-webkit-scrollbar { width: 6px; }
+.scroll-area::-webkit-scrollbar-thumb { background: rgba(140,120,220,0.4); border-radius: 10px; }
+
+.ms-header { text-align: center; background: var(--ms-panel); border: 1px solid var(--ms-border); border-radius: var(--ms-radius); padding: 15px; }
+.ms-title { font-size: 1.3rem; font-weight: 800; color: var(--ms-gold); }
+
+.sync-bar { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 0.6rem; color: var(--ms-muted); margin-bottom: 5px; }
+.sync-dot { width: 8px; height: 8px; border-radius: 50%; background: #23c491; }
+
+.tabs { display: flex; gap: 10px; }
+.tab-btn { flex: 1; padding: 12px 0; border-radius: 10px; cursor: pointer; font-size: 0.8rem; font-weight: 700; border: 1px solid rgba(255,255,255,0.1); }
+.tab-btn.active { background: rgba(110,75,230,0.6); color: #fff; border-color: #b39eff; }
+.tab-btn.gather-tab.active { background: rgba(35,160,70,0.6); border-color: #7aff96; }
+
+.highlights-wrap { border-radius: 10px; padding: 15px; border: 1px solid; min-height: 120px; }
+.highlights-wrap.mine-hl { background: rgba(80,40,160,0.2); border-color: rgba(140,100,255,0.3); }
+.highlights-wrap.gather-hl { background: rgba(20,90,40,0.2); border-color: rgba(60,180,80,0.3); }
+.hl-tags { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.hl-tag { padding: 6px 14px; border-radius: 99px; font-size: 0.8rem; font-weight: 700; border: 1px solid; }
+.hl-tag.t-heart { background: rgba(220,80,40,0.3); border-color: #ff7e54; color: #ffcaaf; }
+.hl-tag.t-purple-ore { background: rgba(120,80,220,0.3); border-color: #9c94ff; color: #e1ddff; }
+.hl-tag.t-gold-flower { background: rgba(190,130,10,0.3); border-color: #eba134; color: #ffefcc; }
+.hl-tag.t-purple-flower { background: rgba(180,60,110,0.3); border-color: #ff6e9f; color: #ffd1e3; }
+
+.report-box { background: var(--ms-panel); border: 1px solid var(--ms-border); border-radius: var(--ms-radius); padding: 20px; }
+.ch-input { width: 100%; text-align: center; font-size: 1.5rem; font-weight: 900; background: rgba(0,0,0,0.3); border: 1px solid rgba(180,160,255,0.3); border-radius: 10px; color: var(--ms-gold); padding: 10px; margin-bottom: 15px; outline: none; }
+
+.rpt-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rpt-btn { padding: 15px; border-radius: 10px; font-weight: 700; border: 1px solid; cursor: pointer; }
+
+.list-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px; }
+.clear-btn { font-size: 0.7rem; padding: 5px 12px; background: rgba(200,50,50,0.1); border: 1px solid #ff6e6e; color: #ffb3b3; border-radius: 6px; cursor: pointer; }
+
+.rcard { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 12px; display: flex; align-items: center; gap: 15px; margin-bottom: 10px; }
+.rcard.done { opacity: 0.4; background: transparent; }
+.ch-badge { width: 55px; height: 55px; background: rgba(80,60,160,0.2); border: 1px solid rgba(160,130,255,0.2); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; font-weight: 900; color: var(--ms-gold); }
+
+.card-body { flex: 1; }
+.act-btn { padding: 6px 12px; font-size: 0.7rem; border-radius: 6px; border: 1px solid; cursor: pointer; margin-top: 8px; margin-right: 5px; font-weight: 700; }
+.act-btn.going { border-color: #2be0a2; color: #7affca; background: rgba(30,140,60,0.1); }
+.act-btn.done { border-color: #ff6e6e; color: #ffb3b3; background: rgba(200,50,50,0.1); }
+
+#loading-overlay { position: fixed; inset: 0; z-index: 999; background: #0a0d12; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 20px; }
+#loading-overlay.hide { display: none; }
+</style>
+</head>
+<body>
+
+<div id="loading-overlay">
+  <div style="font-size: 50px; animation: spin 1s linear infinite;">⛏️</div>
+  <div>正在建立即時連線...</div>
+</div>
+
+<div id="bg"></div>
+
+<div id="app">
+  <div class="side-left">
+    <div class="ms-header">
+      <div class="ms-title">⛏ 楓之谷採集通報系統</div>
+      <div class="sync-bar">
+        <span class="sync-dot" id="sync-dot"></span>
+        <span id="sync-text">同步中...</span>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn mine-tab active" onclick="switchTab('mine')" id="tab-mine">⛏ 挖礦模式</button>
+      <button class="tab-btn gather-tab" onclick="switchTab('gather')" id="tab-gather">🌸 採集模式</button>
+    </div>
+
+    <div id="hl-container">
+        <div class="highlights-wrap mine-hl" id="mine-hl-box">
+          <div style="font-size: 0.7rem; font-weight: 800;">⚡ 待採集頻道</div>
+          <div class="hl-tags" id="mine-highlights"></div>
+        </div>
+        <div class="highlights-wrap gather-hl" id="gather-hl-box" style="display:none">
+          <div style="font-size: 0.7rem; font-weight: 800;">⚡ 待採集頻道</div>
+          <div class="hl-tags" id="gather-highlights"></div>
+        </div>
+    </div>
+
+    <div class="report-box">
+      <input type="number" id="ch-input" class="ch-input" placeholder="輸入頻道號碼">
+      <div id="btns-mine" class="rpt-btns">
+        <button class="rpt-btn heart" style="border-color:#ff7e54; color:#ffcaaf; background:rgba(200,70,30,0.2);" onclick="report('mine','heart')">❤️ 心臟礦</button>
+        <button class="rpt-btn purple-ore" style="border-color:#9c94ff; color:#e1ddff; background:rgba(100,70,200,0.2);" onclick="report('mine','purple-ore')">💎 紫礦</button>
+      </div>
+      <div id="btns-gather" class="rpt-btns" style="display:none">
+        <button class="rpt-btn gold-flower" style="border-color:#eba134; color:#ffefcc; background:rgba(180,120,10,0.2);" onclick="report('gather','gold-flower')">🌼 金花</button>
+        <button class="rpt-btn purple-flower" style="border-color:#ff6e9f; color:#ffd1e3; background:rgba(170,50,100,0.2);" onclick="report('gather','purple-flower')">🌺 紫花</button>
+      </div>
+    </div>
+    
+    <div style="font-size: 0.6rem; color: #666; text-align: center;">作者: 黃老哥 / Version: v0.1 </div>
+  </div>
+
+  <div class="side-right">
+    <div class="list-header">
+      <div style="font-weight: 800;" id="list-title-text">挖礦紀錄</div>
+      <button class="clear-btn" id="clear-btn-node" onclick="clearCategory()">🗑 清除紀錄</button>
+    </div>
+    <div class="scroll-area" id="list-container">
+      </div>
+  </div>
+</div>
+
+<script>
+const LABELS = {
+  'heart':         { text:'心臟礦', cls:'rb-heart', tagCls:'t-heart', icon:'❤️' },
+  'purple-ore':    { text:'紫礦', cls:'rb-purple-ore', tagCls:'t-purple-ore', icon:'💎' },
+  'gold-flower':   { text:'金花', cls:'rb-gold-flower', tagCls:'t-gold-flower', icon:'🌼' },
+  'purple-flower': { text:'紫花', cls:'rb-purple-flower', tagCls:'t-purple-flower', icon:'🌺' },
+};
+
+let activeTab = 'mine';
+let state = { mine: {}, gather: {} };
+
+function hideLoading() {
+  document.getElementById('loading-overlay').classList.add('hide');
+}
+
+function setSyncStatus(online) {
+  document.getElementById('sync-dot').style.background = online ? '#23c491' : '#ff5e5e';
+  document.getElementById('sync-text').textContent = online ? '已連線通報網絡' : '連線中斷';
+}
+
+function switchTab(tab) {
+  activeTab = tab;
+  document.getElementById('tab-mine').classList.toggle('active', tab === 'mine');
+  document.getElementById('tab-gather').classList.toggle('active', tab === 'gather');
+  
+  document.getElementById('btns-mine').style.display = tab === 'mine' ? 'grid' : 'none';
+  document.getElementById('btns-gather').style.display = tab === 'gather' ? 'grid' : 'none';
+  
+  document.getElementById('mine-hl-box').style.display = tab === 'mine' ? 'block' : 'none';
+  document.getElementById('gather-hl-box').style.display = tab === 'gather' ? 'block' : 'none';
+  
+  document.getElementById('list-title-text').textContent = tab === 'mine' ? '挖礦紀錄' : '採集紀錄';
+  
+  render(tab);
+}
+
+function report(type, resource) {
+  const inp = document.getElementById('ch-input');
+  const ch  = parseInt(inp.value);
+  if (!ch || ch < 1) return;
+  
+  const item = { 
+    ch, resource, 
+    time: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}), 
+    going: 0, collected: false, ts: Date.now() 
+  };
+  
+  if (window._fbReady) {
+    window._push(window._ref(window._db, 'reports/' + type), item);
+  }
+  inp.value = '';
+}
+
+function markGoing(id) {
+    const current = state[activeTab][id].going || 0;
+    window._update(window._ref(window._db, `reports/${activeTab}/${id}`), { going: current + 1 });
+}
+
+function markCollected(id) {
+    window._update(window._ref(window._db, `reports/${activeTab}/${id}`), { collected: true });
+}
+
+function clearCategory() {
+    if (confirm(`確定要清空目前的紀錄嗎？`)) {
+        window._removeRef(window._ref(window._db, 'reports/' + activeTab));
+    }
+}
+
+function render(type) {
+  if (type !== activeTab) return;
+  const items = Object.entries(state[type]).map(([id, v]) => ({ ...v, id })).sort((a, b) => b.ts - a.ts);
+  const active = items.filter(i => !i.collected);
+  
+  // 渲染左側高亮
+  const hlEl = document.getElementById(type + '-highlights');
+  hlEl.innerHTML = active.length ? active.map(i => `<span class="hl-tag ${LABELS[i.resource].tagCls}">CH ${i.ch} ${LABELS[i.resource].icon}</span>`).join('') : '<div style="color:#555; font-size:0.7rem; margin-top:10px;">目前尚無待辦事項</div>';
+
+  // 渲染右側列表
+  const listEl = document.getElementById('list-container');
+  listEl.innerHTML = items.length ? items.map(item => `
+    <div class="rcard ${item.collected ? 'done' : ''}">
+      <div class="ch-badge">${item.ch}</div>
+      <div class="card-body">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+           <span style="font-weight:800; color:${item.collected ? '#888' : LABELS[item.resource].tagCls === 't-heart' ? '#ff7e54' : '#9c94ff'}">
+             ${LABELS[item.resource].icon} ${LABELS[item.resource].text}
+           </span>
+           <span style="font-size:0.6rem; color:#666;">${item.time}</span>
+        </div>
+        ${!item.collected ? `
+          <div style="display:flex; align-items:center; gap:10px;">
+            <button class="act-btn going" onclick="markGoing('${item.id}')">🏃 正在前往 ${item.going > 0 ? `(${item.going})` : ''}</button>
+            <button class="act-btn done" onclick="markCollected('${item.id}')">✔ 採集完畢</button>
+          </div>
+        ` : '<div style="font-size:0.7rem; color:#555; margin-top:5px;">✔ 已完成採集</div>'}
+      </div>
+    </div>
+  `).join('') : '<div style="text-align:center; color:#444; margin-top:50px;">這裡還沒有任何紀錄</div>';
+}
+
+// 點擊頁面啟動聲音授權
+document.body.onclick = () => { if(window.AudioContext) new AudioContext().resume(); };
+</script>
+
+<style>
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+
+</body>
+</html>
